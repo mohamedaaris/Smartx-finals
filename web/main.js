@@ -5,6 +5,10 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const time=t=>t==null?'—':`${String(Math.floor(t/60)).padStart(2,'0')}:${String(Math.floor(t%60)).padStart(2,'0')}`;
 const human=s=>(s||'—').replaceAll('_',' ').toLowerCase();
 let state=null, selected='AMR-01', selectedTask=null, selectedSlot=null, view='3d', placing=false, lastNotice=0, lastDecisionSignature='';
+const LOG_LIMIT=500;
+const LOG_SOURCE_ORDER=['traffic','jobs','inventory','charging','fleet','sensing','system','controller'];
+const LOG_SOURCE_LABELS={traffic:'Traffic',jobs:'Jobs',inventory:'Inventory',charging:'Charging',fleet:'Fleet',sensing:'Sensing',system:'System',controller:'Controller'};
+let logFilter='all', logFollow=true, logFloatLeft=null, logFloatTop=null, logDrag=null;
 let scene;
 function notice(message,error=false){$('#notice').textContent=message;$('#notice').classList.toggle('error',error);lastNotice=performance.now()}
 try{scene=new WarehouseView($('#scene'),$('#world-labels'),selectRobot,id=>selectSlot(id,false),(message,error=false)=>{
@@ -86,23 +90,23 @@ function worldRect(ctx,t,b,fill,stroke){const a=t.point(b[0],b[3]),c=t.point(b[2
 function drawMap(){
   if(!state)return;const context=canvasContext($('#map'));if(!context)return;const {ctx,w,h}=context,g=state.geometry,t=transform(w,h,g),nodes=new Map(g.nodes.map(n=>[n.id,n]));
   ctx.fillStyle='#142634';ctx.fillRect(0,0,w,h);worldRect(ctx,t,g.floor,'#1d3443','#3b5768');
-  for(const [name,b] of Object.entries(g.zones)){worldRect(ctx,t,b,{pickup:'#2b577b',delivery:'#794952',charging:'#286d60'}[name]);const p=t.point((b[0]+b[2])/2,(b[1]+b[3])/2);ctx.fillStyle='#bdd1d9';ctx.font='600 9px Segoe UI';ctx.textAlign='center';ctx.fillText(name==='charging'?'CHARGING / DEPOT':name.toUpperCase(),p[0],p[1])}
+  for(const [name,b] of Object.entries(g.zones)){worldRect(ctx,t,b,{pickup:'#2b577b',delivery:'#794952',charging:'#286d60'}[name]);const p=t.point((b[0]+b[2])/2,(b[1]+b[3])/2);ctx.fillStyle='#bdd1d9';ctx.font='600 9px "SF Pro Text","Inter",sans-serif';ctx.textAlign='center';ctx.fillText(name==='charging'?'CHARGING / DEPOT':name.toUpperCase(),p[0],p[1])}
   for(const b of g.conveyors)worldRect(ctx,t,b,'#6d8190');
   for(const [a,b] of g.edges){const n=nodes.get(a),m=nodes.get(b);line(ctx,[t.point(n.x,n.y),t.point(m.x,m.y)],(a.startsWith('L')&&b.startsWith('L'))||(a.startsWith('R')&&b.startsWith('R'))?'#c58dba':'#547382',1,[3,4])}
   g.racks.forEach(b=>worldRect(ctx,t,b,'#a7b6ba','#d0d8d3'));
   for(const slot of state.slots){if(!slot.position)continue;const p=t.point(slot.position[0],slot.position[1]),active=slot.id===selectedSlot;ctx.beginPath();ctx.arc(p[0],p[1],active?6:4,0,Math.PI*2);ctx.fillStyle=slot.reserved_by?'#dfb864':slot.sku?'#58b88f':'#d7e9df';ctx.fill();ctx.strokeStyle=active?'#fff1b4':'#254a57';ctx.lineWidth=active?2.5:1;ctx.stroke()}
-  for(const n of g.nodes.filter(n=>['waiting','parking','depot'].includes(n.kind))){const p=t.point(n.x,n.y);ctx.beginPath();ctx.arc(...p,n.kind==='waiting'?4:n.kind==='depot'?5:2.5,0,Math.PI*2);ctx.fillStyle=n.kind==='waiting'?'#60a992':n.kind==='depot'?'#7fd5ae':'#607a8d';ctx.fill();if(n.kind==='depot'){ctx.fillStyle='#d7f3e3';ctx.font='bold 8px Segoe UI';ctx.textAlign='center';ctx.fillText(`C${n.id.split('_')[1]}`,p[0],p[1]-9)}}
+  for(const n of g.nodes.filter(n=>['waiting','parking','depot'].includes(n.kind))){const p=t.point(n.x,n.y);ctx.beginPath();ctx.arc(...p,n.kind==='waiting'?4:n.kind==='depot'?5:2.5,0,Math.PI*2);ctx.fillStyle=n.kind==='waiting'?'#60a992':n.kind==='depot'?'#7fd5ae':'#607a8d';ctx.fill();if(n.kind==='depot'){ctx.fillStyle='#d7f3e3';ctx.font='bold 8px "SF Pro Text","Inter",sans-serif';ctx.textAlign='center';ctx.fillText(`C${n.id.split('_')[1]}`,p[0],p[1]-9)}}
   for(const [category,locks] of Object.entries(state.locks)){
     if(!['shelves','conveyors','charging','junctions','waiting'].includes(category))continue;
     for(const id of Object.keys(locks)){const n=nodes.get(id);if(!n)continue;const p=t.point(n.x,n.y);ctx.strokeStyle={shelves:'#e8bd6a',conveyors:'#b99ae7',charging:'#5dcc9c',junctions:'#eeb089',waiting:'#e8bd6a'}[category];ctx.lineWidth=1.5;ctx.strokeRect(p[0]-8,p[1]-8,16,16)}
   }
   for(const r of state.robots){if(!$('#views').classList.contains('only-3d')&&$('[data-layer=routes]').checked){const pts=[[r.x,r.y],...r.route.map(id=>nodes.get(id)).filter(Boolean).map(n=>[n.x,n.y])].map(p=>t.point(...p));line(ctx,pts,colors[state.robots.indexOf(r)%colors.length],r.id===selected?2:1.2,[5,3])}}
-  for(const o of state.obstacles){const p=t.point(o.x,o.y);ctx.beginPath();ctx.arc(...p,Math.max(5,1.8*t.scale),0,Math.PI*2);ctx.fillStyle='#e09a6977';ctx.fill();ctx.fillStyle='#edb79a';ctx.font='bold 10px Segoe UI';ctx.textAlign='center';ctx.fillText('!',p[0],p[1]+3)}
+  for(const o of state.obstacles){const p=t.point(o.x,o.y);ctx.beginPath();ctx.arc(...p,Math.max(5,1.8*t.scale),0,Math.PI*2);ctx.fillStyle='#e09a6977';ctx.fill();ctx.fillStyle='#edb79a';ctx.font='bold 10px "SF Pro Text","Inter",sans-serif';ctx.textAlign='center';ctx.fillText('!',p[0],p[1]+3)}
   for(const pkg of state.conveyor_packages){const x={CONV_1:-8,CONV_2:-3.8,CONV_3:-.3}[pkg.lane],p=t.point(x+(1.45-x)*pkg.progress,13.3);ctx.fillStyle='#e6c295';ctx.fillRect(p[0]-3,p[1]-3,6,6)}
   state.robots.forEach((r,i)=>{const p=t.point(r.x,r.y);if($('[data-layer=sensors]').checked){ctx.beginPath();ctx.arc(...p,state.config.detection_radius*t.scale,0,Math.PI*2);ctx.fillStyle=colors[i%colors.length]+'18';ctx.fill();ctx.strokeStyle=colors[i%colors.length]+'aa';ctx.lineWidth=r.id===selected?2:1;ctx.stroke()}
     ctx.save();ctx.translate(...p);ctx.rotate(-r.heading);ctx.fillStyle=colors[i%colors.length];ctx.fillRect(-6,-4,12,8);ctx.strokeStyle=r.id===selected?'#e8edf2':'#183141';ctx.lineWidth=r.id===selected?2:1;ctx.strokeRect(-6,-4,12,8);ctx.fillStyle='#e9f8f5';ctx.beginPath();ctx.moveTo(8,0);ctx.lineTo(5,-2);ctx.lineTo(5,2);ctx.closePath();ctx.fill();ctx.restore();
     if(r.carrying){ctx.fillStyle='#f1cd91';ctx.fillRect(p[0]-2,p[1]-2,4,4)}if(r.block_reason){ctx.beginPath();ctx.arc(...p,10,0,Math.PI*2);ctx.strokeStyle='#dca475';ctx.lineWidth=1.5;ctx.stroke()}
-    ctx.fillStyle='#dce7eb';ctx.font='bold 8px Segoe UI';ctx.textAlign='left';ctx.fillText(r.id.slice(-2),p[0]+9,p[1]+2);
+    ctx.fillStyle='#dce7eb';ctx.font='bold 8px "SF Pro Text","Inter",sans-serif';ctx.textAlign='left';ctx.fillText(r.id.slice(-2),p[0]+9,p[1]+2);
   });$('#map')._transform=t;
 }
 function renderMetrics(){
@@ -147,7 +151,7 @@ function renderRecords(){
   $('#slot-grid').innerHTML=state.slots.map(s=>`<button class="slot ${s.reserved_by?'reserved':s.sku?'occupied':''} ${s.id===selectedSlot?'selected':''}" data-slot="${s.id}" title="${esc(s.reserved_by||s.package_id||'Free slot')}"><strong>${s.id}</strong>${s.source_backed?`${s.source_units} × `:''}${esc(s.sku||s.reserved_by||'Available')}</button>`).join('');
   const locks=['shelves','conveyors','charging','waiting'].flatMap(kind=>Object.entries(state.locks[kind]).map(([id,owner])=>`<span>${esc(id)} <b>${esc(owner)}</b></span>`));$('#lock-list').innerHTML=`<b>Resource reservations</b>${locks.join('')||'<span>No active reservations</span>'}`;
   $('#packages-empty').hidden=!!state.packages.length;$('#package-rows').innerHTML=state.packages.map(p=>`<tr><td><strong>${esc(p.id)}</strong></td><td>${esc(p.sku)}</td><td><span class="status ${p.stage}">${human(p.stage)}</span></td><td>${esc(p.stage==='DELIVERED'?'Delivery region':p.robot||p.slot||p.lane||'—')}</td><td>${time(p.stored)}</td><td>${time(p.packed)}</td><td>${time(p.delivered)}</td></tr>`).join('');
-  $('#events').innerHTML=state.events.slice().reverse().map(e=>`<div class="event ${e.level}"><span class="event-time">${time(e.time)}</span><span>${esc(e.message)}</span></div>`).join('');
+  $('#events').innerHTML=state.events.slice().reverse().map(logLine).join('');
   $('#obstacle-count').textContent=state.obstacles.length;$('#incidents').innerHTML=state.obstacles.length?state.obstacles.map(o=>`<div class="incident"><div><strong>${esc(o.id)} · ${esc(o.category)}</strong><p>Position ${o.x.toFixed(1)}, ${o.y.toFixed(1)} m</p></div><span>${state.robots.filter(r=>r.detected_obstacles.includes(o.id)).map(r=>r.id).join(', ')||'No AMR in sensing range'}</span><button class="secondary" data-remove-obstacle="${o.id}">Clear obstacle</button></div>`).join(''):'<div class="empty-state"><strong>No temporary obstacles</strong><p>Use Place obstacle and click a traversable location in the 2D map.</p></div>';
 }
 function renderSlotInspector(){
@@ -164,7 +168,7 @@ function renderSlotInspector(){
   $('#slot-inspector-action').textContent=slot.sku?'Create retrieval job':'Create putaway job';
   $('#slot-inspector-help').textContent=slot.source_backed&&!slot.sku?'Source stock depleted.':!slot.validated_vacant&&!slot.sku?'This source surface is not validated for package placement.':slot.reserved_by?`Locked by ${slot.reserved_by}; wait for the protected operation to clear.`:queued?`${queued.id} already requests this slot.`:slot.sku?'Select an available AMR and conveyor for this package.':'Select an available AMR and enter a SKU for the measured prototype package.';
 }
-function plot(canvas,series,maxY){const c=canvasContext(canvas);if(!c)return;const {ctx,w,h}=c,left=35,right=w-20,top=16,bottom=h-27;ctx.clearRect(0,0,w,h);ctx.font='8px Segoe UI';ctx.textAlign='right';for(let i=0;i<5;i++){const y=top+(bottom-top)*i/4;line(ctx,[[left,y],[right,y]],'#edf2f4');ctx.fillStyle='#afbcc3';ctx.fillText(String(Math.round(maxY*(1-i/4))),left-8,y+3)}if(state.history.length<2)return;
+function plot(canvas,series,maxY){const c=canvasContext(canvas);if(!c)return;const {ctx,w,h}=c,left=35,right=w-20,top=16,bottom=h-27;ctx.clearRect(0,0,w,h);ctx.font='8px "SF Pro Text","Inter",sans-serif';ctx.textAlign='right';for(let i=0;i<5;i++){const y=top+(bottom-top)*i/4;line(ctx,[[left,y],[right,y]],'#edf2f4');ctx.fillStyle='#afbcc3';ctx.fillText(String(Math.round(maxY*(1-i/4))),left-8,y+3)}if(state.history.length<2)return;
   const start=state.history[0].time,end=state.history.at(-1).time,span=Math.max(1,end-start);ctx.textAlign='center';for(let i=0;i<4;i++){const x=left+(right-left)*i/3;ctx.fillStyle='#adb9c1';ctx.fillText(time(start+span*i/3),x,h-8)}
   series.forEach(({color,values})=>line(ctx,values.flatMap((value,i)=>Number.isFinite(value)?[[left+(right-left)*(state.history[i].time-start)/span,bottom-(bottom-top)*value/maxY]]:[]),color,1.7));
 }
@@ -201,12 +205,90 @@ function renderConflicts(){
   const r=state.robots.find(r=>r.id===selected);
   $('#sensing-summary').textContent=r?`${r.id} sensing within ${state.config.detection_radius} m: ${r.near_robots.length?r.near_robots.join(', '):'no nearby AMRs'}; ${r.detected_obstacles.length?r.detected_obstacles.join(', '):'no detected obstacles'}. Nearby objects reduce travel speed; obstructed routes are replanned.`:'';
 }
-function renderDecisionLog(){
-  $('#decision-count').textContent=state.events.length;
-  const recent=state.events.slice(-16).reverse(),signature=recent.map(e=>`${e.time}:${e.message}`).join('|');
-  if(signature===lastDecisionSignature)return;
+function logLevel(level){
+  const value=String(level||'info').toLowerCase();
+  if(value==='warning'||value==='warn')return {tag:'WRN',className:'warn',group:'warn'};
+  if(value==='error'||value==='critical'||value==='fatal')return {tag:'ERR',className:'error',group:'error'};
+  if(value==='ok'||value==='success'||value==='done')return {tag:'OK',className:'ok',group:'info'};
+  if(value==='debug'||value==='trace')return {tag:'DBG',className:'debug',group:'info'};
+  return {tag:'INF',className:'info',group:'info'};
+}
+function logSource(message){
+  const text=String(message||'');
+  if(/^(Simulation ready|Loaded .*source-model|Operator planned)/i.test(text))return 'system';
+  if(/charg|battery|depot/i.test(text))return 'charging';
+  if(/conflict|yield|reroute|route decision|bypass|reserved|passage|junction/i.test(text))return 'traffic';
+  if(/obstacle|detect|sensing/i.test(text))return 'sensing';
+  if(/package|pick|stored|retrieved|packed|conveyor|delivery|deposited/i.test(text))return 'inventory';
+  if(/task|queued|assigned|completed|released|transport/i.test(text))return 'jobs';
+  if(/^AMR-|robot/i.test(text))return 'fleet';
+  return 'controller';
+}
+function logLine(event){
+  const level=logLevel(event.level);
+  return `<div class="log-line ${level.className}"><time class="log-time" title="${esc(event.time==null?'':`${event.time}s`)}">${time(event.time)}</time><span class="log-level">${level.tag}</span><span class="log-source">[${logSource(event.message)}]</span><span class="log-message">${esc(event.message)}</span></div>`;
+}
+function scrollLogToLatest(){const list=$('#decision-list');list.scrollTop=list.scrollHeight}
+function logSourceLabel(source){return LOG_SOURCE_LABELS[source]||source}
+function renderLogFilters(source){
+  const counts=new Map();
+  for(const entry of source){const sourceName=logSource(entry.message);counts.set(sourceName,(counts.get(sourceName)||0)+1)}
+  if(logFilter!=='all'&&!counts.has(logFilter))logFilter='all';
+  const items=[{key:'all',label:'All',count:source.length},...LOG_SOURCE_ORDER.filter(key=>counts.has(key)).map(key=>({key,label:logSourceLabel(key),count:counts.get(key)}))];
+  const container=$('#log-filters');
+  const keys=items.map(item=>item.key).join('|');
+  const current=[...container.querySelectorAll('[data-log-filter]')].map(button=>button.dataset.logFilter).join('|');
+  if(keys!==current){
+    const hadFocus=container.contains(document.activeElement);
+    container.innerHTML=items.map(item=>`<button type="button" class="log-filter ${logFilter===item.key?'active':''}" data-log-filter="${item.key}" role="tab" aria-controls="decision-list" aria-selected="${logFilter===item.key}">${item.label} <span class="log-filter-count">${item.count}</span></button>`).join('');
+    if(hadFocus)container.querySelector(`[data-log-filter="${logFilter}"]`)?.focus();
+    return;
+  }
+  for(const item of items){
+    const button=container.querySelector(`[data-log-filter="${item.key}"]`);
+    if(!button)continue;
+    button.querySelector('.log-filter-count').textContent=item.count;
+    button.classList.toggle('active',logFilter===item.key);
+    button.setAttribute('aria-selected',String(logFilter===item.key));
+  }
+}
+function renderDecisionLog(force=false){
+  const source=state.events;
+  renderLogFilters(source);
+  const filtered=logFilter==='all'?source:source.filter(entry=>logSource(entry.message)===logFilter);
+  const shown=filtered.slice(-LOG_LIMIT);
+  $('#decision-count').textContent=source.length;
+  $('#log-window').textContent=filtered.length>shown.length?`· showing latest ${shown.length} of ${filtered.length}`:'';
+  const signature=`${logFilter}:${source.length}:${shown.length}:${shown[0]?.time}:${shown[0]?.message}:${shown.at(-1)?.time}:${shown.at(-1)?.message}`;
+  if(!force&&signature===lastDecisionSignature)return;
   lastDecisionSignature=signature;
-  $('#decision-list').innerHTML=recent.length?recent.map(e=>`<div class="decision-entry ${esc(e.level)}"><time>${time(e.time)}</time><span>${esc(e.message)}</span></div>`).join(''):'<div class="decision-empty">Controller decisions will appear here.</div>';
+  $('#decision-list').innerHTML=shown.length?shown.map(logLine).join(''):`<div class="log-empty">${logFilter==='all'?'Controller decisions will appear here.':`No ${logSourceLabel(logFilter).toLowerCase()} entries yet.`}</div>`;
+  if(logFollow)scrollLogToLatest();
+}
+function applyLogFloatPosition(){
+  const panel=$('#decision-log');
+  if(!panel.classList.contains('floating'))return;
+  const rect=panel.getBoundingClientRect(),maxLeft=Math.max(8,innerWidth-rect.width-8),maxTop=Math.max(8,innerHeight-rect.height-8);
+  logFloatLeft=Math.min(Math.max(8,logFloatLeft??maxLeft),maxLeft);
+  logFloatTop=Math.min(Math.max(8,logFloatTop??8),maxTop);
+  panel.style.left=`${logFloatLeft}px`;
+  panel.style.top=`${logFloatTop}px`;
+}
+function setLogFloating(floating){
+  const panel=$('#decision-log'),button=$('#log-float');
+  if(floating){
+    if(logFloatLeft==null){const width=Math.min(640,Math.max(280,innerWidth-24));logFloatLeft=Math.max(8,innerWidth-width-16);logFloatTop=Math.max(8,Math.min(96,innerHeight-260))}
+    panel.classList.add('floating');
+    applyLogFloatPosition();
+  }else{
+    panel.classList.remove('floating');
+    panel.style.left='';
+    panel.style.top='';
+  }
+  button.setAttribute('aria-pressed',String(floating));
+  button.classList.toggle('active',floating);
+  $('#log-float-label').textContent=floating?'Dock':'Float';
+  if(logFollow)scrollLogToLatest();
 }
 function render(){if(!state)return;$('#sim-time').textContent=time(state.time);$('#pause').textContent=state.paused?(state.time?'▶ Resume':'▶ Start run'):'Ⅱ Pause';$('#pause').classList.toggle('running',!state.paused);$('#step').disabled=!state.paused;$('#speed').value=String(state.speed);$('#connection').textContent=state.paused?'Controller paused':'Controller running';$('#connection-dot').classList.add('online');renderMetrics();renderFleet();renderRecords();renderSlotInspector();renderAnalytics();renderDispatch();renderConflicts();renderDecisionLog();drawMap();
   if(performance.now()-lastNotice>6000){$('#notice').classList.remove('error');$('#notice').textContent=state.paused?(state.time?'Run paused. Inspect jobs, routes and measured results.':'Choose an available AMR and assign a job below, then start the controller.'):`Run active · ${state.tasks.filter(t=>t.state==='QUEUED').length} jobs waiting · ${state.robots.filter(r=>r.block_reason).length} AMRs coordinating${!state.tasks.length&&state.robots.every(r=>r.battery>state.config.charge_trigger)?' · Assign a job to see movement':''}`}
@@ -233,11 +315,21 @@ $('#follow-selected').onclick=()=>{setView('3d');scene?.cameraPreset('follow');$
 $$('[data-layer]').forEach(input=>input.onchange=()=>{scene?.setLayer(input.dataset.layer,input.checked);drawMap()});
 $$('[data-record]').forEach(b=>b.onclick=()=>recordTab(b.dataset.record));$$('[data-section]').forEach(b=>b.onclick=()=>{$$('[data-section]').forEach(x=>x.classList.toggle('active',x===b));if(['orders','inventory'].includes(b.dataset.section)){recordTab(b.dataset.section);$('#records').scrollIntoView({block:'start'})}else $('#'+b.dataset.section).scrollIntoView({block:'start'})});
 $('#log-open').onclick=()=>{recordTab('events');$('#records').scrollIntoView({block:'start'})};
+$('#log-filters').onclick=e=>{const b=e.target.closest('[data-log-filter]');if(!state||!b||logFilter===b.dataset.logFilter)return;logFilter=b.dataset.logFilter;lastDecisionSignature='';renderDecisionLog(true)};
+$('#log-follow').onclick=()=>{logFollow=!logFollow;if(logFollow)scrollLogToLatest();$('#log-follow').classList.toggle('active',logFollow);$('#log-follow').setAttribute('aria-pressed',String(logFollow))};
+$('#decision-list').addEventListener('scroll',()=>{if(!logFollow)return;const list=$('#decision-list');if(list.scrollHeight-list.scrollTop-list.clientHeight>24){logFollow=false;$('#log-follow').classList.remove('active');$('#log-follow').setAttribute('aria-pressed','false')}});
+$('#log-float').onclick=()=>setLogFloating(!$('#decision-log').classList.contains('floating'));
+const logGrip=$('#log-drag');
+logGrip.addEventListener('pointerdown',e=>{const panel=$('#decision-log');if(!panel.classList.contains('floating'))return;e.preventDefault();const rect=panel.getBoundingClientRect();logDrag={pointerId:e.pointerId,startX:e.clientX,startY:e.clientY,left:rect.left,top:rect.top};logGrip.setPointerCapture(e.pointerId);logGrip.classList.add('dragging')});
+logGrip.addEventListener('pointermove',e=>{if(!logDrag||e.pointerId!==logDrag.pointerId)return;const panel=$('#decision-log'),rect=panel.getBoundingClientRect(),maxLeft=Math.max(8,innerWidth-rect.width-8),maxTop=Math.max(8,innerHeight-rect.height-8);logFloatLeft=Math.min(maxLeft,Math.max(8,logDrag.left+e.clientX-logDrag.startX));logFloatTop=Math.min(maxTop,Math.max(8,logDrag.top+e.clientY-logDrag.startY));panel.style.left=`${logFloatLeft}px`;panel.style.top=`${logFloatTop}px`});
+const endLogDrag=e=>{if(!logDrag)return;try{logGrip.releasePointerCapture(e.pointerId)}catch{}logDrag=null;logGrip.classList.remove('dragging')};
+logGrip.addEventListener('pointerup',endLogDrag);
+logGrip.addEventListener('pointercancel',endLogDrag);
 $('#place-obstacle').onclick=()=>{placing=!placing;$('#place-obstacle').classList.toggle('placing',placing);$('#place-obstacle').textContent=placing?'Cancel placement':'＋ Place obstacle';if(placing){setView('2d');$('#map-help').textContent='Click a clear route to place a simulated obstacle.'}else $('#map-help').textContent='Select an AMR to inspect its route.'};
 $('#map').onclick=e=>{if(!state||!$('#map')._transform)return;const rect=e.target.getBoundingClientRect(),[x,y]=$('#map')._transform.inverse(e.clientX-rect.left,e.clientY-rect.top);if(placing)action(async()=>{await post('obstacle',{x,y,category:$('#obstacle-kind').value});placing=false;$('#place-obstacle').classList.remove('placing');$('#place-obstacle').textContent='＋ Place obstacle';$('#map-help').textContent='Obstacle placement recorded.';notice('Obstacle added. Nearby robots will detect it geometrically.')});else{const nearSlot=state.slots.filter(s=>s.position).sort((a,b)=>Math.hypot(a.position[0]-x,a.position[1]-y)-Math.hypot(b.position[0]-x,b.position[1]-y))[0];if(nearSlot&&Math.hypot(nearSlot.position[0]-x,nearSlot.position[1]-y)<1.0){selectSlot(nearSlot.id);return}const nearest=state.robots.slice().sort((a,b)=>Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y))[0];if(Math.hypot(nearest.x-x,nearest.y-y)<2)selectRobot(nearest.id)}};
 $('#settings-open').onclick=()=>{for(const [key,value] of Object.entries(state.config)){const input=$(`#settings-form [name=${key}]`);if(input)input.value=value}$('#settings-dialog').showModal()};$('#settings-form').onsubmit=e=>{e.preventDefault();action(async()=>{const values=Object.fromEntries([...new FormData(e.target)].map(([k,v])=>[k,Number(v)]));await post('configure',values);$('#settings-dialog').close();notice('Simulation parameters applied')})};
 $$('[data-close-dialog]').forEach(b=>b.onclick=()=>$('#'+b.dataset.closeDialog).close());
 $('#geometry-open').onclick=()=>{const g=state.geometry;$('#geometry-detail').innerHTML=`<p>Coordinates and clearances measured from warehouse1.blend.</p><table class="geometry-table"><thead><tr><th>Aisle</th><th>Width</th><th>Remaining clearance</th></tr></thead><tbody>${Object.entries(g.aisles).map(([name,[a,b]])=>`<tr><td>${name}</td><td>${(b-a).toFixed(2)} m</td><td>${g.lane_clearances[name].toFixed(2)} m</td></tr>`).join('')}</tbody></table><div class="geometry-limit">Three parallel lanes require ${g.three_lane_required_width.toFixed(2)} m with the existing AMR footprint. These aisles use a protected single passage and measured cross aisles.</div><p class="geometry-detail-note">AMR footprint: ${state.config.robot_width} × ${state.config.robot_length} m. Detection radius: ${state.config.detection_radius} m. Charging uses the outer boundary route.</p>`;$('#geometry-dialog').showModal()};
 function renderBatteryLegend(){if(!state)return;$('#battery-legend').innerHTML=state.robots.map((robot,i)=>`<span><i style="background:${colors[i%colors.length]}"></i>${esc(robot.id.slice(-2))}</span>`).join('')}
-new ResizeObserver(()=>{drawMap();if(state)renderAnalytics()}).observe($('#views'));window.addEventListener('resize',()=>{drawMap();if(state)renderAnalytics()});
+new ResizeObserver(()=>{drawMap();if(state)renderAnalytics()}).observe($('#views'));window.addEventListener('resize',()=>{drawMap();if(state)renderAnalytics();applyLogFloatPosition()});
 refresh();setInterval(refresh,500);
