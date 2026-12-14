@@ -120,7 +120,7 @@ function renderMetrics(){
 function renderFleet(){
   $('#fleet-count').textContent=`${state.robots.length} / ${state.charging_capacity}`;
   $('#fleet-caption').innerHTML=`${state.robots.length} AMRs<br>1 controller`;
-  $('#footer-fleet').textContent=`Vinland · ${state.robots.length} AMRs / ${state.charging_capacity} charging slots`;
+  $('#footer-fleet').textContent=`AERON · ${state.robots.length} AMRs / ${state.charging_capacity} charging slots`;
   $('#add-robot').disabled=state.robots.length>=state.charging_capacity||!state.available_charging_slots.length;
   $('#add-robot').title=$('#add-robot').disabled?'All charging slots are occupied or reserved':'Place an AMR in a free charging slot';
   $('#fleet-active').textContent=`${state.robots.filter(r=>r.task).length} working / ${state.robots.length} online`;
@@ -386,7 +386,7 @@ $('#job-kind').onchange=renderDispatch;$('#job-robot').onchange=renderDispatch;$
 $('#pause').onclick=()=>action(()=>post('control',{paused:!state.paused}));$('#step').onclick=()=>action(()=>post('control',{step:true}));$('#speed').onchange=()=>action(()=>post('control',{speed:Number($('#speed').value)}));
 $('#add-robot').onclick=()=>action(async()=>{const result=await post('add-robot',{});selected=result.robot_id;notice(`${result.robot_id} added at ${result.charging_slot}. Fleet ${result.fleet_size}/${result.capacity}.`)});
 $('#reset').onclick=()=>$('#new-run-dialog').showModal();$('#new-run-dialog').addEventListener('close',()=>{if($('#new-run-dialog').returnValue==='confirm')action(async()=>{await post('reset',{initial_battery:Number($('#initial-battery').value)});selectedTask=null;selectedSlot=null;notice('New run created. Inventory, requests and measurements start empty.')})});
-$('#export').onclick=()=>action(async()=>{const report=await fetch('/api/report').then(r=>r.json());const url=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=`vinland-run-${report.run_id}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notice('Measured run state, traces and events exported')});
+$('#export').onclick=()=>action(async()=>{const report=await fetch('/api/report').then(r=>r.json());const url=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=`aeron-run-${report.run_id}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notice('Measured run state, traces and events exported')});
 $$('[data-view]').forEach(b=>b.onclick=()=>{if(b.dataset.view!=='3d'&&full3dActive())toggleFullscreen();setView(b.dataset.view)});$$('[data-camera]').forEach(b=>b.onclick=()=>{$$('[data-camera]').forEach(x=>x.classList.toggle('active',x===b));scene?.cameraPreset(b.dataset.camera)});
 $('#fullscreen-3d').onclick=()=>toggleFullscreen().catch(e=>notice(`Could not enter full screen: ${e.message}`,true));
 document.addEventListener('fullscreenchange',syncFullscreen);

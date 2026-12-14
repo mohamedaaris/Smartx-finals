@@ -1,4 +1,4 @@
-# Vinland warehouse simulation lab
+# AERON warehouse simulation lab
 
 A capacity-limited AMR controller and operations dashboard built around the supplied
 `3d warehouse model/warehouse1.blend`. The browser loads the original warehouse and
