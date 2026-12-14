@@ -15,7 +15,7 @@ export class WarehouseView {
     this.robotLabels=new Map(); this.paths=new Map(); this.rings=new Map(); this.locks=new Map();
     this.stationLabels=[];
     this.selected='AMR-01'; this.state=null; this.showRoutes=true; this.showSensors=false; this.showLabels=true;
-    this.scene=new THREE.Scene(); this.scene.background=new THREE.Color('#e1e9ed');
+    this.scene=new THREE.Scene(); this.scene.background=new THREE.Color(document.documentElement.dataset.theme==='dark'?'#0d1822':'#e1e9ed');
     this.renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
     this.renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
     this.renderer.outputColorSpace=THREE.SRGBColorSpace;
@@ -29,6 +29,7 @@ export class WarehouseView {
     this.overlay=new THREE.Group();this.scene.add(this.overlay);
     this.cameraPreset('overview');
     this.controls.addEventListener('start',()=>this.preset=null);
+    window.addEventListener('themechange',e=>{this.scene.background.set(e.detail.theme==='dark'?'#0d1822':'#e1e9ed')});
     this.resizeObserver=new ResizeObserver(()=>this.resize());this.resizeObserver.observe(canvas.parentElement);
     this.lastFrame=performance.now(); this.follow=false;
     this.raycaster=new THREE.Raycaster();

@@ -1,4 +1,5 @@
 import { WarehouseView, fleetColors as colors } from './scene.js';
+import './theme.js';
 
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -168,11 +169,90 @@ function renderSlotInspector(){
   $('#slot-inspector-action').textContent=slot.sku?'Create retrieval job':'Create putaway job';
   $('#slot-inspector-help').textContent=slot.source_backed&&!slot.sku?'Source stock depleted.':!slot.validated_vacant&&!slot.sku?'This source surface is not validated for package placement.':slot.reserved_by?`Locked by ${slot.reserved_by}; wait for the protected operation to clear.`:queued?`${queued.id} already requests this slot.`:slot.sku?'Select an available AMR and conveyor for this package.':'Select an available AMR and enter a SKU for the measured prototype package.';
 }
-function plot(canvas,series,maxY){const c=canvasContext(canvas);if(!c)return;const {ctx,w,h}=c,left=35,right=w-20,top=16,bottom=h-27;ctx.clearRect(0,0,w,h);ctx.font='8px "SF Pro Text","Inter",sans-serif';ctx.textAlign='right';for(let i=0;i<5;i++){const y=top+(bottom-top)*i/4;line(ctx,[[left,y],[right,y]],'#edf2f4');ctx.fillStyle='#afbcc3';ctx.fillText(String(Math.round(maxY*(1-i/4))),left-8,y+3)}if(state.history.length<2)return;
-  const start=state.history[0].time,end=state.history.at(-1).time,span=Math.max(1,end-start);ctx.textAlign='center';for(let i=0;i<4;i++){const x=left+(right-left)*i/3;ctx.fillStyle='#adb9c1';ctx.fillText(time(start+span*i/3),x,h-8)}
-  series.forEach(({color,values})=>line(ctx,values.flatMap((value,i)=>Number.isFinite(value)?[[left+(right-left)*(state.history[i].time-start)/span,bottom-(bottom-top)*value/maxY]]:[]),color,1.7));
+function colorWithAlpha(color,alpha){
+  if(!String(color).startsWith('#'))return color;
+  let hex=color.slice(1);
+  if(hex.length===3)hex=hex.split('').map(c=>c+c).join('');
+  const n=parseInt(hex,16);
+  return `rgba(${(n>>16)&255},${(n>>8)&255},${n&255},${alpha})`;
 }
-function renderAnalytics(){const m=state.metrics;renderBatteryLegend();$('#battery-empty').hidden=state.history.length>1;plot($('#battery-chart'),state.robots.map((r,i)=>({color:colors[i%colors.length],values:state.history.map(s=>s.battery[i])})),100);plot($('#work-chart'),[{color:'#52a28e',values:state.history.map(s=>s.completed)}],Math.max(4,m.completed));const values=[['Jobs / hour',m.throughput_per_hour?.toFixed(0)??'—',''],['Mean completion',m.mean_task_seconds?.toFixed(0)??'—','s'],['Minimum separation',m.minimum_clearance_m?.toFixed(2)??'—','m'],['Coordination wait',m.waiting_seconds.toFixed(1),'s']];$('#performance').innerHTML=values.map(([label,value,unit])=>`<div><strong>${value}<small>${unit}</small></strong><span>${label}</span></div>`).join('')}
+function smoothPath(ctx,points){
+  if(points.length<2)return;
+  const dx=[],slope=[];
+  for(let i=0;i<points.length-1;i++){dx[i]=points[i+1][0]-points[i][0];slope[i]=dx[i]?((points[i+1][1]-points[i][1])/dx[i]):0}
+  const tangent=[slope[0]];
+  for(let i=1;i<points.length-1;i++)tangent[i]=slope[i-1]*slope[i]<=0?0:(slope[i-1]+slope[i])/2;
+  tangent[points.length-1]=slope[points.length-2];
+  for(let i=0;i<points.length-1;i++){
+    if(!slope[i]){tangent[i]=0;tangent[i+1]=0;continue}
+    const a=tangent[i]/slope[i],b=tangent[i+1]/slope[i],norm=Math.hypot(a,b);
+    if(norm>3){tangent[i]=3*a/norm*slope[i];tangent[i+1]=3*b/norm*slope[i]}
+  }
+  ctx.moveTo(...points[0]);
+  for(let i=0;i<points.length-1;i++){
+    const h=dx[i]/3;
+    ctx.bezierCurveTo(points[i][0]+h,points[i][1]+tangent[i]*h,points[i+1][0]-h,points[i+1][1]-tangent[i+1]*h,...points[i+1]);
+  }
+}
+function plot(canvas,series,maxY){
+  const c=canvasContext(canvas);if(!c)return;
+  const {ctx,w,h}=c,left=38,right=w-16,top=18,bottom=h-30;
+  if(right<=left||bottom<=top)return;
+  const dark=document.documentElement.dataset.theme==='dark';
+  const grid=dark?'rgba(140,170,205,.14)':'rgba(90,120,150,.14)';
+  const axis=dark?'#8fa3b8':'#8b9dab';
+  const baseline=dark?'rgba(140,170,205,.26)':'#e3e9ed';
+  const ceiling=Math.max(1,maxY);
+  ctx.clearRect(0,0,w,h);
+  ctx.font='9px "SF Pro Text","Inter",sans-serif';
+  ctx.textAlign='right';ctx.textBaseline='middle';
+  for(let i=0;i<5;i++){
+    const y=top+(bottom-top)*i/4;
+    line(ctx,[[left,y],[right,y]],grid,1);
+    ctx.fillStyle=axis;
+    ctx.fillText(String(Math.round(ceiling*(1-i/4))),left-9,y);
+  }
+  if(state.history.length<2)return;
+  const start=state.history[0].time,end=state.history.at(-1).time,span=Math.max(1,end-start);
+  const xTicks=Math.max(2,Math.min(4,Math.floor((right-left)/140)+1));
+  ctx.textAlign='center';ctx.textBaseline='top';
+  for(let i=0;i<xTicks;i++){
+    const x=left+(right-left)*i/(xTicks-1);
+    ctx.fillStyle=axis;
+    ctx.fillText(time(start+span*i/(xTicks-1)),x,bottom+10);
+  }
+  const lines=series.map(s=>{const raw=s.values.map((value,i)=>Number.isFinite(value)?[left+(right-left)*(state.history[i].time-start)/span,bottom-(bottom-top)*Math.max(0,Math.min(value,ceiling))/ceiling]:null).filter(Boolean);const stride=Math.max(1,Math.ceil(raw.length/360));return {color:s.color,points:raw.filter((_,i)=>i%stride===0||i===raw.length-1)}}).filter(s=>s.points.length>1);
+  ctx.save();
+  ctx.beginPath();ctx.rect(left,top-2,right-left,bottom-top+4);ctx.clip();
+  if(series.length===1){
+    for(const s of lines){
+      const gradient=ctx.createLinearGradient(0,top,0,bottom);
+      gradient.addColorStop(0,colorWithAlpha(s.color,dark?.4:.26));
+      gradient.addColorStop(.62,colorWithAlpha(s.color,dark?.13:.08));
+      gradient.addColorStop(1,colorWithAlpha(s.color,0));
+      ctx.beginPath();smoothPath(ctx,s.points);
+      ctx.lineTo(s.points.at(-1)[0],bottom);ctx.lineTo(s.points[0][0],bottom);ctx.closePath();
+      ctx.fillStyle=gradient;ctx.fill();
+    }
+  }
+  for(const s of lines){
+    ctx.save();
+    ctx.globalAlpha=dark?(series.length===1?.55:.22):(series.length===1?.32:.14);
+    ctx.strokeStyle=s.color;ctx.lineWidth=6;ctx.shadowColor=s.color;ctx.shadowBlur=dark?12:8;
+    ctx.beginPath();smoothPath(ctx,s.points);ctx.stroke();
+    ctx.restore();
+    ctx.beginPath();smoothPath(ctx,s.points);
+    ctx.strokeStyle=s.color;ctx.lineWidth=series.length===1?2.2:1.8;ctx.lineCap='round';ctx.lineJoin='round';ctx.stroke();
+    const last=s.points.at(-1);
+    ctx.beginPath();ctx.arc(last[0],last[1],series.length===1?3.2:2.4,0,Math.PI*2);ctx.fillStyle=s.color;ctx.fill();
+    if(series.length===1){
+      ctx.beginPath();ctx.arc(last[0],last[1],6.5,0,Math.PI*2);ctx.strokeStyle=colorWithAlpha(s.color,.35);ctx.lineWidth=1.5;ctx.stroke();
+    }
+  }
+  ctx.restore();
+  line(ctx,[[left,bottom],[right,bottom]],baseline,1);
+}
+function renderAnalytics(){const m=state.metrics;renderBatteryLegend();$('#battery-empty').hidden=state.history.length>1;plot($('#battery-chart'),state.robots.map((r,i)=>({color:colors[i%colors.length],values:state.history.map(s=>s.battery[i])})),100);plot($('#work-chart'),[{color:document.documentElement.dataset.theme==='dark'?'#2dd4bf':'#52a28e',values:state.history.map(s=>s.completed)}],Math.max(4,m.completed));const values=[['Jobs / hour',m.throughput_per_hour?.toFixed(0)??'—',''],['Mean completion',m.mean_task_seconds?.toFixed(0)??'—','s'],['Minimum separation',m.minimum_clearance_m?.toFixed(2)??'—','m'],['Coordination wait',m.waiting_seconds.toFixed(1),'s']];$('#performance').innerHTML=values.map(([label,value,unit])=>`<div><strong>${value}<small>${unit}</small></strong><span>${label}</span></div>`).join('')}
 function updateSelect(selector,items){const element=$(selector),old=element.value,existing=[...element.options].map(o=>[o.value,o.textContent,o.disabled]);if(JSON.stringify(existing)===JSON.stringify(items))return;element.innerHTML=items.map(([value,label,disabled])=>`<option value="${esc(value)}" ${disabled?'disabled':''}>${esc(label)}</option>`).join('');if([...element.options].some(o=>o.value===old&&!o.disabled))element.value=old;else element.value=[...element.options].find(o=>!o.disabled)?.value||''}
 function renderDispatch(){
   const kind=$('#job-kind').value,manualQueue=new Set(state.tasks.filter(t=>t.state==='QUEUED'&&t.requested_robot).map(t=>t.requested_robot));
@@ -331,5 +411,5 @@ $('#settings-open').onclick=()=>{for(const [key,value] of Object.entries(state.c
 $$('[data-close-dialog]').forEach(b=>b.onclick=()=>$('#'+b.dataset.closeDialog).close());
 $('#geometry-open').onclick=()=>{const g=state.geometry;$('#geometry-detail').innerHTML=`<p>Coordinates and clearances measured from warehouse1.blend.</p><table class="geometry-table"><thead><tr><th>Aisle</th><th>Width</th><th>Remaining clearance</th></tr></thead><tbody>${Object.entries(g.aisles).map(([name,[a,b]])=>`<tr><td>${name}</td><td>${(b-a).toFixed(2)} m</td><td>${g.lane_clearances[name].toFixed(2)} m</td></tr>`).join('')}</tbody></table><div class="geometry-limit">Three parallel lanes require ${g.three_lane_required_width.toFixed(2)} m with the existing AMR footprint. These aisles use a protected single passage and measured cross aisles.</div><p class="geometry-detail-note">AMR footprint: ${state.config.robot_width} × ${state.config.robot_length} m. Detection radius: ${state.config.detection_radius} m. Charging uses the outer boundary route.</p>`;$('#geometry-dialog').showModal()};
 function renderBatteryLegend(){if(!state)return;$('#battery-legend').innerHTML=state.robots.map((robot,i)=>`<span><i style="background:${colors[i%colors.length]}"></i>${esc(robot.id.slice(-2))}</span>`).join('')}
-new ResizeObserver(()=>{drawMap();if(state)renderAnalytics()}).observe($('#views'));window.addEventListener('resize',()=>{drawMap();if(state)renderAnalytics();applyLogFloatPosition()});
+new ResizeObserver(()=>{drawMap();if(state)renderAnalytics()}).observe($('#views'));window.addEventListener('resize',()=>{drawMap();if(state)renderAnalytics();applyLogFloatPosition()});window.addEventListener('themechange',()=>{if(state)renderAnalytics()});
 refresh();setInterval(refresh,500);

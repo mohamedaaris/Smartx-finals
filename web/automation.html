@@ -2,9 +2,10 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Vinland · Automated warehouse operations</title><link rel="icon" href="data:,">
-<link rel="stylesheet" href="/style.css?v=20261214-1"><link rel="stylesheet" href="/automation.css?v=20261214-1"><link rel="stylesheet" href="/theme.css?v=20261214-1">
+<script>(function(){let t='light';try{t=localStorage.getItem('vinland-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{}document.documentElement.dataset.theme=t})()</script>
+<link rel="stylesheet" href="/style.css?v=20261214-4"><link rel="stylesheet" href="/automation.css?v=20261214-4"><link rel="stylesheet" href="/theme.css?v=20261214-4">
 <script type="importmap">{"imports":{"three":"/vendor/build/three.module.js","three/addons/":"/vendor/examples/jsm/"}}</script>
-<script type="module" src="/automation.js?v=20261214-1"></script>
+<script type="module" src="/automation.js?v=20261214-4"></script>
 </head><body class="automation-page">
 <header class="topbar"><a class="brand" href="/"><span class="brand-logo">V</span><span class="brand-text">VINLAND<small>WAREHOUSE SIMULATION LAB</small></span></a><nav class="rail" aria-label="Workspace navigation">
   <a class="nav-item" href="/"><span class="nav-icon"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.2" y="2.2" width="4.9" height="4.9" rx="1.3"/><rect x="8.9" y="2.2" width="4.9" height="4.9" rx="1.3"/><rect x="2.2" y="8.9" width="4.9" height="4.9" rx="1.3"/><rect x="8.9" y="8.9" width="4.9" height="4.9" rx="1.3"/></svg></span><span class="nav-label">Manual</span></a>
@@ -12,7 +13,7 @@
   <a class="nav-item" href="#orders-panel"><span class="nav-icon"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5h8v11l-2-1.3-2 1.3-2-1.3-2 1.3z"/><path d="M6 5.5h4M6 8h4"/></svg></span><span class="nav-label">Orders</span></a>
   <a class="nav-item" href="#products-panel"><span class="nav-icon"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5.5 8 2.5l5.5 3v5L8 13.5l-5.5-3z"/><path d="M2.5 5.5 8 8.5l5.5-3M8 8.5v5"/></svg></span><span class="nav-label">Stock</span></a>
   <a class="nav-item" href="#source-panel"><span class="nav-icon"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 9.5 9.5 6.5"/><path d="M7.3 5.2 8.6 3.9a2.6 2.6 0 0 1 3.7 3.7l-1.3 1.3M8.7 10.8l-1.3 1.3a2.6 2.6 0 0 1-3.7-3.7l1.3-1.3"/></svg></span><span class="nav-label">Source</span></a>
-</nav><div class="session"><i id="connection-dot"></i><span id="connection">Connecting</span><span id="sim-time" class="session-time">00:00</span></div></header>
+</nav><div class="session"><i id="connection-dot"></i><span id="connection">Connecting</span><span id="sim-time" class="session-time">00:00</span></div><button class="nav-item icon-only theme-toggle" id="theme-toggle" aria-label="Switch to dark mode" aria-pressed="false" title="Switch to dark mode"><span class="nav-icon"><svg class="theme-icon-moon" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.2 9.4A5.6 5.6 0 0 1 6.6 2.8 5.6 5.6 0 1 0 13.2 9.4Z"/></svg><svg class="theme-icon-sun" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1"/></svg></span><span class="nav-label">Theme</span></button></header>
 <div class="shell"><main>
   <div class="page-heading"><div><div class="eyebrow">AUTOMATED OPERATIONS WORKSPACE</div><h1>Warehouse operations</h1><p>API orders drive this route’s robots in the original 3D warehouse.</p></div><div class="run-controls"><a class="secondary" href="/">Open manual route ↗</a></div></div>
   <div id="notice" class="notice" role="status" hidden></div>

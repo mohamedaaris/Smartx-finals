@@ -1,4 +1,5 @@
 import { WarehouseView, fleetColors } from './scene.js';
+import './theme.js';
 
 const $ = selector => document.querySelector(selector);
 const $$ = selector => [...document.querySelectorAll(selector)];
